@@ -1,0 +1,3 @@
+-keep class com.quliu.app.data.db.** { *; }
+-keep class com.quliu.app.data.model.** { *; }
+-dontwarn javax.annotation.**

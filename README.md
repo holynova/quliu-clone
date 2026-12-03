@@ -1,14 +1,15 @@
 # Quliu / 去留 · 照片整理与随机回顾
 
-中文：「去留」Web 复刻版。用随机照片盲盒、上滑动态模糊删废片、抖音式刷自己的短视频、EXIF 详情与「回到那天」同日故事，以及无心理压力的 Done List 统计，让相册瘦身轻松有趣。支持零上传导入本地相册文件夹，离线解析 EXIF 与拍摄城市。
+中文：「去留」Web 与原生 Android 客户端复刻版。用随机照片盲盒、上滑动态模糊删废片、抖音式刷自己的短视频、EXIF 详情与「回到那天」同日故事，以及无心理压力的 Done List 统计，让相册瘦身轻松有趣。纯本地离线运行，零网络权限。
 
-English: A local-first Web/PWA recreation of **Quliu (Linger)** for effortless photo & video decluttering. Features a randomized blind-box card deck with adaptive ambient colors, upward motion-blur swipe-to-trash, a vertical short-video feed, 4-box EXIF & offline map details, "Back to That Day" burst cleanup, and a zero-stress Done List dashboard. Supports zero-upload local folder import.
+English: A local-first Web/PWA and native Android recreation of **Quliu (Linger)** for effortless photo & video decluttering. Features a randomized blind-box card deck with adaptive ambient colors, upward motion-blur swipe-to-trash, a vertical short-video feed, 4-box EXIF & offline map details, "Back to That Day" burst cleanup, and a zero-stress Done List dashboard.
 
 ![去留在线预览](./assets/screenshot.png)
 
-## 在线体验 / Live Demo
+## 在线体验与下载 / Live Demo & Android APK
 
 - [Cloudflare Demo](https://quliu.xiaosang.cc/)
+- [Android APK v1.0.0 Download](https://github.com/holynova/quliu-clone/releases/download/v1.0.0/Quliu-v1.0.0-release.apk)
 - [GitHub Repo](https://github.com/holynova/quliu-clone)
 
 <img src="./assets/qr.png" width="180" alt="扫码访问 Cloudflare 在线体验">

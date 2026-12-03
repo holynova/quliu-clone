@@ -1,5 +1,6 @@
 import React from 'react';
 import {
+  Download,
   Eye,
   FolderOpen,
   Github,
@@ -146,6 +147,29 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
           <FolderOpen className="h-5 w-5" />
         </span>
       </button>
+
+      {/* Native Android Release APK Download Card */}
+      <a
+        href="https://github.com/holynova/quliu-clone/releases/download/v1.0.0/Quliu-v1.0.0-release.apk"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mb-4 flex w-full items-center justify-between rounded-[20px] border border-white/10 bg-[#15151C]/90 px-4 py-3.5 text-left transition hover:bg-white/[0.08]"
+      >
+        <div>
+          <div className="flex items-center gap-2 text-[14px] font-semibold text-white">
+            <span>下载 Android 原生客户端</span>
+            <span className="rounded-full bg-[#A3E635]/15 px-2 py-0.5 text-[10px] font-semibold text-[#A3E635]">
+              v1.0.0 APK
+            </span>
+          </div>
+          <p className="mt-0.5 text-[11px] text-white/55">
+            直连手机相册 · 系统回收站安全删片 · 零网络权限
+          </p>
+        </div>
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-white/10 text-white">
+          <Download className="h-4 w-4" />
+        </span>
+      </a>
 
       {/* Three Done-List Breakdown Cards (exact quliu_08.jpg 3-column layout) */}
       <div className="space-y-3">

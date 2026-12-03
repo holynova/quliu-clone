@@ -5,3 +5,8 @@ dist/
 tsconfig.tsbuildinfo
 research/
 docs/screenshots/
+docs/emu-quliu/
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties

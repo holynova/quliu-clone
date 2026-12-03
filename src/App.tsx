@@ -1,5 +1,5 @@
 import React from 'react';
-import { Clapperboard, Github, Layers, User } from 'lucide-react';
+import { Clapperboard, Download, Github, Layers, User } from 'lucide-react';
 import { BackToThatDaySheet } from './components/BackToThatDaySheet';
 import { BatchConfirmSheet } from './components/BatchConfirmSheet';
 import { GroupSizeModal } from './components/GroupSizeModal';
@@ -595,15 +595,26 @@ export function App() {
           </div>
         </div>
 
-        <a
-          href="https://github.com/holynova/quliu-clone"
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-2 text-[12px] text-white/60 transition hover:text-white"
-        >
-          <Github className="h-4 w-4" />
-          <span>holynova/quliu-clone</span>
-        </a>
+        <div className="flex flex-col gap-2.5">
+          <a
+            href="https://github.com/holynova/quliu-clone/releases/download/v1.0.0/Quliu-v1.0.0-release.apk"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center justify-center gap-2 rounded-full bg-[#5B6CF9] px-4 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_rgba(91,108,249,0.35)] transition hover:brightness-110"
+          >
+            <Download className="h-4 w-4" />
+            <span>下载 Android 客户端 (APK)</span>
+          </a>
+          <a
+            href="https://github.com/holynova/quliu-clone"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-2 px-1 text-[12px] text-white/60 transition hover:text-white"
+          >
+            <Github className="h-4 w-4" />
+            <span>holynova/quliu-clone</span>
+          </a>
+        </div>
       </aside>
     </div>
   );
