@@ -559,8 +559,8 @@ export function App() {
       <aside className="hidden lg:flex ml-8 w-64 flex-col gap-5 text-white/75">
         <div>
           <div className="flex items-baseline gap-2.5">
-            <h2 className="font-serif text-[28px] font-bold tracking-tight text-white">去留</h2>
-            <span className="text-[12px] text-white/45 tabular-nums">v1.0.0</span>
+            <h2 className="text-[28px] font-bold tracking-tight text-white">去留</h2>
+            <span className="text-[12px] text-white/45 tabular-nums">v1.1.0</span>
           </div>
           <p className="mt-1 text-[13px] leading-relaxed text-white/55">
             随机回顾照片盲盒、刷自己的短视频、一键「回到那天」，用零压力的 Done List 完成相册断舍离。
@@ -597,7 +597,7 @@ export function App() {
 
         <div className="flex flex-col gap-2.5">
           <a
-            href="https://github.com/holynova/quliu-clone/releases/download/v1.0.0/Quliu-v1.0.0-release.apk"
+            href="https://github.com/holynova/quliu-clone/releases/download/v1.1.0/Quliu-v1.1.0-release.apk"
             target="_blank"
             rel="noopener noreferrer"
             className="inline-flex items-center justify-center gap-2 rounded-full bg-[#5B6CF9] px-4 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_24px_rgba(91,108,249,0.35)] transition hover:brightness-110"

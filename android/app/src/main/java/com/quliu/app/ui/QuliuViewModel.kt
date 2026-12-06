@@ -24,9 +24,19 @@ sealed interface UndoAction {
     data class DemoVideoDeleted(val item: MediaItem) : UndoAction
 }
 
+sealed interface ConfirmDialogState {
+    data class DeleteSingleVideo(val video: MediaItem) : ConfirmDialogState
+    data object ResetDemo : ConfirmDialogState
+    data class RequestDirectDeletePermission(
+        val pendingItems: List<MediaItem>,
+        val isBatchPhoto: Boolean
+    ) : ConfirmDialogState
+}
+
 data class QuliuUiState(
     val isLoading: Boolean = true,
     val hasMediaPermission: Boolean = false,
+    val hasDirectDeletePermission: Boolean = false,
     val useDemoMode: Boolean = false,
     val activeTab: MainTab = MainTab.PHOTOS,
     val category: PhotoCategory = PhotoCategory.ALL,
@@ -45,6 +55,7 @@ data class QuliuUiState(
     val groupSizeSheetOpen: Boolean = false,
     val batchConfirmSheetOpen: Boolean = false,
     val settingsSheetOpen: Boolean = false,
+    val confirmDialog: ConfirmDialogState? = null,
     val pendingTrashSender: IntentSender? = null,
     val toastMessage: String? = null
 ) {
@@ -74,9 +85,25 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
     private val viewedSessionIds = HashSet<Long>()
     private val enrichedSessionIds = HashSet<Long>()
     private var pendingSystemTrashItems: List<MediaItem> = emptyList()
+    private var pendingAfterDirectPermItems: List<MediaItem> = emptyList()
+
+    fun refreshDirectDeletePermission() {
+        val granted = repo.hasDirectDeletePermission()
+        _uiState.update { it.copy(hasDirectDeletePermission = granted) }
+        if (granted && pendingAfterDirectPermItems.isNotEmpty()) {
+            val items = pendingAfterDirectPermItems
+            pendingAfterDirectPermItems = emptyList()
+            executeDeletionNow(items, allowSystemFallback = true)
+        }
+    }
 
     fun onPermissionStatusChanged(granted: Boolean) {
-        _uiState.update { it.copy(hasMediaPermission = granted) }
+        _uiState.update {
+            it.copy(
+                hasMediaPermission = granted,
+                hasDirectDeletePermission = repo.hasDirectDeletePermission()
+            )
+        }
         if (granted && !_uiState.value.useDemoMode) {
             refreshLibrary(useDemo = false)
         } else if (!granted && _uiState.value.allItems.isEmpty()) {
@@ -328,15 +355,31 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun deleteSingleVideo(video: MediaItem) {
-        val sender = repo.createSystemTrashIntentSender(listOf(video))
-        if (sender != null) {
-            pendingSystemTrashItems = listOf(video)
-            _uiState.update { it.copy(pendingTrashSender = sender) }
+    fun requestDeleteSingleVideo(video: MediaItem) {
+        _uiState.update { it.copy(confirmDialog = ConfirmDialogState.DeleteSingleVideo(video)) }
+    }
+
+    fun requestResetDemo() {
+        _uiState.update { it.copy(confirmDialog = ConfirmDialogState.ResetDemo) }
+    }
+
+    fun dismissConfirmDialog() {
+        pendingAfterDirectPermItems = emptyList()
+        _uiState.update { it.copy(confirmDialog = null) }
+    }
+
+    fun markPendingForDirectDeleteGrant(items: List<MediaItem>) {
+        pendingAfterDirectPermItems = items
+        _uiState.update { it.copy(confirmDialog = null) }
+    }
+
+    fun confirmSingleVideoDelete(video: MediaItem) {
+        _uiState.update { it.copy(confirmDialog = null) }
+        if (video.isDemo || repo.hasDirectDeletePermission()) {
+            executeDeletionNow(listOf(video), allowSystemFallback = true)
         } else {
-            viewModelScope.launch {
-                repo.executeTrashFallbackOrDemo(listOf(video))
-                finalizeDeletion(listOf(video), addDemoVideoUndo = video.isDemo)
+            _uiState.update {
+                it.copy(confirmDialog = ConfirmDialogState.RequestDirectDeletePermission(listOf(video), isBatchPhoto = false))
             }
         }
     }
@@ -348,14 +391,50 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update { it.copy(batchConfirmSheetOpen = false) }
             return
         }
+        val hasReal = items.any { !it.isDemo }
+        if (!hasReal || repo.hasDirectDeletePermission()) {
+            _uiState.update { it.copy(batchConfirmSheetOpen = false) }
+            executeDeletionNow(items, allowSystemFallback = true)
+        } else {
+            _uiState.update {
+                it.copy(
+                    batchConfirmSheetOpen = false,
+                    confirmDialog = ConfirmDialogState.RequestDirectDeletePermission(items, isBatchPhoto = true)
+                )
+            }
+        }
+    }
+
+    fun fallbackSystemTrashForPending(items: List<MediaItem>) {
+        _uiState.update { it.copy(confirmDialog = null) }
         val sender = repo.createSystemTrashIntentSender(items)
         if (sender != null) {
             pendingSystemTrashItems = items
-            _uiState.update { it.copy(batchConfirmSheetOpen = false, pendingTrashSender = sender) }
+            _uiState.update { it.copy(pendingTrashSender = sender) }
         } else {
-            viewModelScope.launch {
-                repo.executeTrashFallbackOrDemo(items)
-                finalizeDeletion(items, addDemoVideoUndo = false)
+            executeDeletionNow(items, allowSystemFallback = false)
+        }
+    }
+
+    private fun executeDeletionNow(items: List<MediaItem>, allowSystemFallback: Boolean) {
+        viewModelScope.launch {
+            val succeeded = repo.executeDirectTrashOrDemo(items)
+            val succeededIds = succeeded.map { it.id }.toSet()
+            val remainingReal = items.filterNot { succeededIds.contains(it.id) || it.isDemo }
+            if (succeeded.isNotEmpty()) {
+                val addDemoUndo = succeeded.size == 1 && succeeded.first().isDemo && succeeded.first().kind == MediaKind.VIDEO
+                finalizeDeletion(succeeded, addDemoVideoUndo = addDemoUndo)
+            }
+            if (remainingReal.isNotEmpty()) {
+                if (allowSystemFallback) {
+                    val sender = repo.createSystemTrashIntentSender(remainingReal)
+                    if (sender != null) {
+                        pendingSystemTrashItems = remainingReal
+                        _uiState.update { it.copy(pendingTrashSender = sender) }
+                        return@launch
+                    }
+                }
+                _uiState.update { it.copy(toastMessage = "部分文件未获得系统修改权限，请开启所有文件管理权限") }
             }
         }
     }
@@ -452,7 +531,13 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
             repo.resetAllDemoAndStats()
             viewedSessionIds.clear()
             refreshLibrary(useDemo = true)
-            _uiState.update { it.copy(settingsSheetOpen = false, toastMessage = "演示相册与统计已重置") }
+            _uiState.update {
+                it.copy(
+                    confirmDialog = null,
+                    settingsSheetOpen = false,
+                    toastMessage = "演示相册与统计已重置"
+                )
+            }
         }
     }
 

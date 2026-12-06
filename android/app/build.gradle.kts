@@ -15,8 +15,8 @@ android {
         applicationId = "com.quliu.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = 2
+        versionName = "1.1.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -70,6 +70,16 @@ android {
         resources {
             excludes += "/META-INF/{AL2.0,LGPL2.1}"
         }
+    }
+
+    applicationVariants.all {
+        val buildTypeName = buildType.name
+        val baseVer = defaultConfig.versionName ?: "1.0.0"
+        outputs
+            .map { it as com.android.build.gradle.internal.api.BaseVariantOutputImpl }
+            .forEach { output ->
+                output.outputFileName = "Quliu-v$baseVer-$buildTypeName.apk"
+            }
     }
 }
 

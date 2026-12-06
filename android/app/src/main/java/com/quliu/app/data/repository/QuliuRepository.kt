@@ -1,12 +1,16 @@
 package com.quliu.app.data.repository
 
 import android.content.ContentUris
+import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
 import android.media.MediaMetadataRetriever
+import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
+import android.os.Environment
 import android.provider.MediaStore
+import java.io.File
 import androidx.exifinterface.media.ExifInterface
 import com.quliu.app.data.db.DemoTrashedEntity
 import com.quliu.app.data.db.DoneStatsEntity
@@ -396,6 +400,10 @@ class QuliuRepository(
         )
     }
 
+    fun hasDirectDeletePermission(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.R || Environment.isExternalStorageManager()
+    }
+
     fun createSystemTrashIntentSender(items: List<MediaItem>): IntentSender? {
         val uris = items.filterNot { it.isDemo }.map { Uri.parse(it.contentUri) }
         if (uris.isEmpty()) return null
@@ -404,17 +412,71 @@ class QuliuRepository(
         } else null
     }
 
-    suspend fun executeTrashFallbackOrDemo(items: List<MediaItem>) = withContext(Dispatchers.IO) {
+    /**
+     * Deletes/trashes demo items and (when MANAGE_EXTERNAL_STORAGE or < API 30 is active) real device media
+     * directly without triggering the Android system confirmation popup.
+     * Returns the subset of items that actually succeeded.
+     */
+    suspend fun executeDirectTrashOrDemo(items: List<MediaItem>): List<MediaItem> = withContext(Dispatchers.IO) {
+        val succeeded = mutableListOf<MediaItem>()
         val demos = items.filter { it.isDemo }
         if (demos.isNotEmpty()) {
             val now = System.currentTimeMillis()
             dao.insertDemoTrashed(demos.map { DemoTrashedEntity(it.id, now) })
+            succeeded.addAll(demos)
         }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            for (real in items.filterNot { it.isDemo }) {
-                runCatching { context.contentResolver.delete(Uri.parse(real.contentUri), null, null) }
+
+        val reals = items.filterNot { it.isDemo }
+        if (reals.isNotEmpty() && hasDirectDeletePermission()) {
+            for (real in reals) {
+                val uri = Uri.parse(real.contentUri)
+                var removed = false
+
+                // 1. Prefer moving to MediaStore trash silently if OS permits
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    removed = runCatching {
+                        val cv = ContentValues().apply {
+                            put(MediaStore.MediaColumns.IS_TRASHED, 1)
+                        }
+                        context.contentResolver.update(uri, cv, null, null) > 0
+                    }.getOrDefault(false)
+                }
+
+                // 2. Otherwise direct ContentResolver.delete (permitted with MANAGE_EXTERNAL_STORAGE)
+                if (!removed) {
+                    removed = runCatching {
+                        context.contentResolver.delete(uri, null, null) > 0
+                    }.getOrDefault(false)
+                }
+
+                // 3. Fallback: direct File.delete via DATA path + media rescan
+                if (!removed) {
+                    val filePath = runCatching {
+                        context.contentResolver.query(
+                            uri,
+                            arrayOf(MediaStore.MediaColumns.DATA),
+                            null,
+                            null,
+                            null
+                        )?.use { c ->
+                            if (c.moveToFirst()) c.getString(0) else null
+                        }
+                    }.getOrNull()
+                    if (!filePath.isNullOrBlank()) {
+                        val f = File(filePath)
+                        if (f.exists() && f.delete()) {
+                            removed = true
+                            MediaScannerConnection.scanFile(context, arrayOf(filePath), null, null)
+                        }
+                    }
+                }
+
+                if (removed) {
+                    succeeded.add(real)
+                }
             }
         }
+        succeeded
     }
 
     suspend fun restoreDemoItem(id: Long) = withContext(Dispatchers.IO) {

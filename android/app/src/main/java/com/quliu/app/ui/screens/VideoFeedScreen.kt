@@ -53,7 +53,10 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -122,10 +125,16 @@ fun VideoFeedScreen(
     }
 
     // Shared ExoPlayer instance bound cleanly to active page
+    var firstFrameRendered by remember { mutableStateOf(false) }
     val exoPlayer = remember(context) {
         ExoPlayer.Builder(context).build().apply {
             repeatMode = Player.REPEAT_MODE_ONE
             playWhenReady = true
+            addListener(object : Player.Listener {
+                override fun onRenderedFirstFrame() {
+                    firstFrameRendered = true
+                }
+            })
         }
     }
 
@@ -136,6 +145,7 @@ fun VideoFeedScreen(
 
     LaunchedEffect(activeVideo?.contentUri) {
         val uriStr = activeVideo?.contentUri ?: return@LaunchedEffect
+        firstFrameRendered = false
         isPaused = false
         progress = 0f
         exoPlayer.setMediaItem(androidx.media3.common.MediaItem.fromUri(Uri.parse(uriStr)))
@@ -189,18 +199,6 @@ fun VideoFeedScreen(
                         }
                     }
             ) {
-                // Poster thumbnail underneath for instant zero-flash frame
-                AsyncImage(
-                    model = ImageRequest.Builder(context)
-                        .data(video.posterUri ?: video.contentUri)
-                        .size(1080)
-                        .crossfade(false)
-                        .build(),
-                    contentDescription = video.displayName,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-
                 // Live Media3 Video Surface on active page
                 if (isCurrent) {
                     AndroidView(
@@ -218,6 +216,20 @@ fun VideoFeedScreen(
                         update = { view ->
                             if (view.player !== exoPlayer) view.player = exoPlayer
                         },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
+                // Poster thumbnail covers SurfaceView until first decoded video frame renders (eliminates black flash)
+                if (!isCurrent || !firstFrameRendered) {
+                    AsyncImage(
+                        model = ImageRequest.Builder(context)
+                            .data(video.posterUri ?: video.contentUri)
+                            .size(1080)
+                            .crossfade(false)
+                            .build(),
+                        contentDescription = video.displayName,
+                        contentScale = ContentScale.Crop,
                         modifier = Modifier.fillMaxSize()
                     )
                 }
@@ -262,23 +274,27 @@ fun VideoFeedScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
+                        .heightIn(min = 40.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.48f))
-                        .padding(horizontal = 12.dp, vertical = 6.dp)
+                        .padding(horizontal = 13.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = "短视频 · ${pagerState.currentPage + 1}/${videos.size} · ${OfflineCityGeocoder.formatBytes(activeVideo.sizeBytes)}",
-                        color = Color.White.copy(alpha = 0.92f),
+                        color = Color.White.copy(alpha = 0.94f),
                         fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.Medium,
+                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        maxLines = 1
                     )
                 }
 
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .size(40.dp)
+                        .size(48.dp)
                         .clip(CircleShape)
                         .background(Color.Black.copy(alpha = 0.48f))
                         .clickable { muted = !muted }
@@ -287,19 +303,19 @@ fun VideoFeedScreen(
                         imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = if (muted) "取消静音" else "静音",
                         tint = Color.White,
-                        modifier = Modifier.size(19.dp)
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
 
             // Right-Side Floating 4-Button Dark-Glass Rail (exact quliu_03.jpg!)
             Column(
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .navigationBarsPadding()
-                    .padding(end = 16.dp, bottom = 126.dp)
+                    .padding(end = 16.dp, bottom = 128.dp)
             ) {
                 VideoRailButton(
                     icon = if (activeVideo.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
@@ -334,7 +350,7 @@ fun VideoFeedScreen(
                 )
             }
 
-            // Bottom-Left Relative Time + Location + Playback Progress Bar (quliu_03.jpg)
+            // Bottom-Left Relative Time + Location + Playback Progress Bar (safe clearance from right rail)
             Column(
                 modifier = Modifier
                     .align(Alignment.BottomStart)
@@ -342,33 +358,41 @@ fun VideoFeedScreen(
                     .navigationBarsPadding()
                     .padding(start = 16.dp, end = 16.dp, bottom = 92.dp)
             ) {
-                Column(modifier = Modifier.clickable { onOpenDetails(activeVideo) }) {
+                Column(
+                    modifier = Modifier
+                        .padding(end = 72.dp)
+                        .clickable { onOpenDetails(activeVideo) }
+                ) {
                     Text(
                         text = OfflineCityGeocoder.formatRelativeTimeZh(activeVideo.takenAtMillis),
                         color = Color.White,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier.padding(top = 3.dp)
                     ) {
                         Text(
                             text = activeVideo.provinceCity ?: activeVideo.displayName,
-                            color = Color.White.copy(alpha = 0.85f),
-                            fontSize = 13.sp
+                            color = Color.White.copy(alpha = 0.88f),
+                            fontSize = 13.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         Icon(
                             imageVector = Icons.Rounded.KeyboardArrowUp,
                             contentDescription = "视频详情",
-                            tint = Color.White.copy(alpha = 0.7f),
+                            tint = Color.White.copy(alpha = 0.75f),
                             modifier = Modifier.size(16.dp)
                         )
                     }
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(12.dp))
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -378,7 +402,7 @@ fun VideoFeedScreen(
                     Box(
                         modifier = Modifier
                             .weight(1f)
-                            .height(2.5.dp)
+                            .height(3.dp)
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.28f))
                     ) {

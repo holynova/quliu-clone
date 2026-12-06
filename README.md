@@ -9,7 +9,7 @@ English: A local-first Web/PWA and native Android recreation of **Quliu (Linger)
 ## 在线体验与下载 / Live Demo & Android APK
 
 - [Cloudflare Demo](https://quliu.xiaosang.cc/)
-- [Android APK v1.0.0 Download](https://github.com/holynova/quliu-clone/releases/download/v1.0.0/Quliu-v1.0.0-release.apk)
+- [Android APK v1.1.0 Download](https://github.com/holynova/quliu-clone/releases/download/v1.1.0/Quliu-v1.1.0-release.apk)
 - [GitHub Repo](https://github.com/holynova/quliu-clone)
 
 <img src="./assets/qr.png" width="180" alt="扫码访问 Cloudflare 在线体验">

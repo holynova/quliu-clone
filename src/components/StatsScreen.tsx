@@ -95,7 +95,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       <div className="flex items-center justify-between mb-5">
         <div className="flex items-baseline gap-2">
           <h1 className="text-[24px] font-bold tracking-tight text-white">使用统计</h1>
-          <span className="text-[12px] font-medium text-white/45 tabular-nums">v1.0.0</span>
+          <span className="text-[12px] font-medium text-white/45 tabular-nums">v1.1.0</span>
         </div>
         <div className="flex items-center gap-2">
           <a
@@ -128,7 +128,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
       >
         <div>
           <div className="flex items-center gap-2">
-            <span className="font-serif text-[20px] font-semibold italic tracking-wide text-white">
+            <span className="text-[20px] font-bold tracking-wide text-white">
               Linger Local
             </span>
             <span className="rounded-full bg-white/[0.18] px-2 py-0.5 text-[10px] font-semibold text-white">
@@ -150,7 +150,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
 
       {/* Native Android Release APK Download Card */}
       <a
-        href="https://github.com/holynova/quliu-clone/releases/download/v1.0.0/Quliu-v1.0.0-release.apk"
+        href="https://github.com/holynova/quliu-clone/releases/download/v1.1.0/Quliu-v1.1.0-release.apk"
         target="_blank"
         rel="noopener noreferrer"
         className="mb-4 flex w-full items-center justify-between rounded-[20px] border border-white/10 bg-[#15151C]/90 px-4 py-3.5 text-left transition hover:bg-white/[0.08]"
@@ -159,7 +159,7 @@ export const StatsScreen: React.FC<StatsScreenProps> = ({
           <div className="flex items-center gap-2 text-[14px] font-semibold text-white">
             <span>下载 Android 原生客户端</span>
             <span className="rounded-full bg-[#A3E635]/15 px-2 py-0.5 text-[10px] font-semibold text-[#A3E635]">
-              v1.0.0 APK
+              v1.1.0 APK
             </span>
           </div>
           <p className="mt-0.5 text-[11px] text-white/55">

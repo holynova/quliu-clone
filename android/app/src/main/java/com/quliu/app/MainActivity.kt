@@ -2,11 +2,13 @@ package com.quliu.app
 
 import android.Manifest
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -35,14 +37,19 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.Layers
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SmartDisplay
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -51,6 +58,7 @@ import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -73,21 +81,27 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.quliu.app.data.model.MainTab
 import com.quliu.app.data.model.MediaItem
 import com.quliu.app.data.model.MediaKind
+import com.quliu.app.ui.ConfirmDialogState
 import com.quliu.app.ui.QuliuViewModel
 import com.quliu.app.ui.UndoAction
 import com.quliu.app.ui.components.BackToThatDaySheet
 import com.quliu.app.ui.components.BatchConfirmSheet
 import com.quliu.app.ui.components.GroupSizeSheet
 import com.quliu.app.ui.components.PhotoDetailSheet
+import com.quliu.app.ui.components.QuliuConfirmDialog
 import com.quliu.app.ui.components.SettingsSheet
 import com.quliu.app.ui.screens.PhotoBlindBoxScreen
 import com.quliu.app.ui.screens.StatsScreen
 import com.quliu.app.ui.screens.VideoFeedScreen
 import com.quliu.app.ui.theme.LingerColors
 import com.quliu.app.ui.theme.QuliuTheme
+import com.quliu.app.util.OfflineCityGeocoder
 import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
@@ -111,9 +125,20 @@ class MainActivity : ComponentActivity() {
 private fun QuliuRoot(viewModel: QuliuViewModel) {
     val context = LocalContext.current
     val view = LocalView.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val state by viewModel.uiState.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshDirectDeletePermission()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
 
     val requiredPermissions = remember {
         when {
@@ -291,7 +316,7 @@ private fun QuliuRoot(viewModel: QuliuViewModel) {
                         onIndexChanged = { viewModel.setVideoIndex(it) },
                         onItemVisible = { viewModel.onItemViewed(it) },
                         onToggleFavorite = { viewModel.toggleFavorite(it) },
-                        onDeleteVideo = { viewModel.deleteSingleVideo(it) },
+                        onDeleteVideo = { viewModel.requestDeleteSingleVideo(it) },
                         onUndo = { viewModel.undoLastAction() },
                         onOpenDetails = { viewModel.openDetail(it.id) },
                         onShare = { shareMedia(it) }
@@ -327,7 +352,7 @@ private fun QuliuRoot(viewModel: QuliuViewModel) {
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier
-                            .width(256.dp)
+                            .width(264.dp)
                             .clip(CircleShape)
                             .background(Color(0xD6181820))
                             .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
@@ -411,6 +436,7 @@ private fun QuliuRoot(viewModel: QuliuViewModel) {
             SettingsSheet(
                 useDemoMode = state.useDemoMode,
                 hasLocationPermission = locationGranted,
+                hasDirectDeletePermission = state.hasDirectDeletePermission,
                 onOpenGroupSize = {
                     viewModel.setSettingsSheetOpen(false)
                     viewModel.setGroupSizeSheetOpen(true)
@@ -420,6 +446,10 @@ private fun QuliuRoot(viewModel: QuliuViewModel) {
                         locationLauncher.launch(Manifest.permission.ACCESS_MEDIA_LOCATION)
                     }
                 },
+                onRequestDirectDeletePermission = {
+                    viewModel.setSettingsSheetOpen(false)
+                    openAllFilesAccessSettings(context)
+                },
                 onSwitchLibrary = {
                     if (state.useDemoMode) {
                         if (hasPhotoPermission()) viewModel.switchToDevicePhotos()
@@ -428,24 +458,101 @@ private fun QuliuRoot(viewModel: QuliuViewModel) {
                         viewModel.enableDemoMode()
                     }
                 },
-                onResetDemo = { viewModel.resetDemoAndStats() },
+                onResetDemo = { viewModel.requestResetDemo() },
                 onDismiss = { viewModel.setSettingsSheetOpen(false) }
             )
         }
 
-        // Minimal Dark Toast / Snackbar
+        // Custom In-App Secondary Confirmation Dialogs
+        state.confirmDialog?.let { dlg ->
+            when (dlg) {
+                is ConfirmDialogState.DeleteSingleVideo -> {
+                    QuliuConfirmDialog(
+                        icon = Icons.Rounded.DeleteOutline,
+                        iconTint = LingerColors.CoralRed,
+                        title = "确认删除这条短视频？",
+                        message = "${dlg.video.displayName} · ${OfflineCityGeocoder.formatBytes(dlg.video.sizeBytes)}",
+                        confirmText = "确认删除",
+                        confirmColor = LingerColors.CoralRed,
+                        onConfirm = { viewModel.confirmSingleVideoDelete(dlg.video) },
+                        onDismiss = { viewModel.dismissConfirmDialog() }
+                    )
+                }
+
+                ConfirmDialogState.ResetDemo -> {
+                    QuliuConfirmDialog(
+                        icon = Icons.Rounded.Refresh,
+                        iconTint = LingerColors.CoralRed,
+                        title = "重置演示相册与统计？",
+                        message = "将恢复所有演示照片、短视频，并清空当前 Done List 记录。",
+                        confirmText = "确认重置",
+                        confirmColor = LingerColors.CoralRed,
+                        onConfirm = { viewModel.resetDemoAndStats() },
+                        onDismiss = { viewModel.dismissConfirmDialog() }
+                    )
+                }
+
+                is ConfirmDialogState.RequestDirectDeletePermission -> {
+                    val count = dlg.pendingItems.size
+                    val bytes = OfflineCityGeocoder.formatBytes(dlg.pendingItems.sumOf { it.sizeBytes })
+                    QuliuConfirmDialog(
+                        icon = Icons.Rounded.FolderOpen,
+                        iconTint = LingerColors.IndigoBright,
+                        title = "开启免系统弹窗直接清理",
+                        message = "开启「允许管理所有文件」后，删除这 $count 项（$bytes）及后续清理将全程使用去留确认框，不再弹出系统白色弹窗。",
+                        confirmText = "去开启权限",
+                        confirmColor = LingerColors.Indigo,
+                        secondaryActionText = "仅本次使用系统确认删除",
+                        onSecondaryAction = { viewModel.fallbackSystemTrashForPending(dlg.pendingItems) },
+                        onConfirm = {
+                            viewModel.markPendingForDirectDeleteGrant(dlg.pendingItems)
+                            openAllFilesAccessSettings(context)
+                        },
+                        onDismiss = { viewModel.dismissConfirmDialog() }
+                    )
+                }
+            }
+        }
+
+        // Minimal Dark Toast / Snackbar positioned cleanly below top bar controls
         SnackbarHost(
             hostState = snackbarHostState,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 56.dp, start = 20.dp, end = 20.dp)
+                .statusBarsPadding()
+                .padding(top = 64.dp, start = 24.dp, end = 24.dp)
+                .wrapContentWidth()
         ) { data ->
-            Snackbar(
-                snackbarData = data,
-                containerColor = Color(0xEC1B1B24),
-                contentColor = Color.White,
-                shape = RoundedCornerShape(999.dp)
-            )
+            Box(
+                modifier = Modifier
+                    .clip(CircleShape)
+                    .background(Color(0xEE181822))
+                    .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                    .padding(horizontal = 18.dp, vertical = 10.dp)
+            ) {
+                Text(
+                    text = data.visuals.message,
+                    color = Color.White,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium,
+                    maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+private fun openAllFilesAccessSettings(context: Context) {
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
+    val pkgIntent = Intent(
+        Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+        Uri.parse("package:${context.packageName}")
+    )
+    runCatching {
+        context.startActivity(pkgIntent)
+    }.onFailure {
+        runCatching {
+            context.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
         }
     }
 }
@@ -461,7 +568,7 @@ private fun DockTabButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = modifier
-            .height(44.dp)
+            .height(48.dp)
             .clip(CircleShape)
             .background(if (active) Color.White.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick)
@@ -469,7 +576,7 @@ private fun DockTabButton(
         Icon(
             imageVector = icon,
             contentDescription = desc,
-            tint = if (active) LingerColors.IndigoBright else Color.White.copy(alpha = 0.55f),
+            tint = if (active) LingerColors.IndigoBright else Color.White.copy(alpha = 0.58f),
             modifier = Modifier.size(22.dp)
         )
     }
@@ -494,14 +601,13 @@ private fun QuliuOnboardingScreen(
     ) {
         Text(
             text = "去留",
-            fontFamily = LingerColors.SerifFamily,
-            fontSize = 44.sp,
+            fontSize = 40.sp,
             fontWeight = FontWeight.Bold,
             color = Color.White
         )
         Spacer(Modifier.height(10.dp))
         Text(
-            text = "满是惊喜的照片盲盒 · 完全不累的相册清理\n纯本地离线运行 · 零网络权限",
+            text = "随机回顾照片盲盒 · 轻松完成相册整理\n纯本地离线运行 · 零网络权限",
             color = LingerColors.TextSecondary,
             fontSize = 14.sp,
             textAlign = TextAlign.Center,

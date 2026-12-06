@@ -38,8 +38,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.quliu.app.BuildConfig
@@ -49,7 +50,7 @@ import com.quliu.app.ui.theme.LingerColors
 import com.quliu.app.util.OfflineCityGeocoder
 
 /**
- * Tab 3: "使用统计" Done List Screen (exact quliu_08.jpg architecture)
+ * Tab 3: "使用统计" Done List Screen
  */
 @Composable
 fun StatsScreen(
@@ -76,36 +77,37 @@ fun StatsScreen(
             .navigationBarsPadding()
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp)
-            .padding(top = 14.dp, bottom = 112.dp)
+            .padding(top = 12.dp, bottom = 116.dp)
     ) {
-        // Header: 使用统计 + v1.0.0 + Settings Gear (quliu_08.jpg)
+        // Header: 使用统计 + v1.1.0 + Settings Gear (48dp target, optical baseline alignment)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(
-                verticalAlignment = Alignment.Bottom,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = "使用统计",
                     color = Color.White,
                     fontSize = 24.sp,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    modifier = Modifier.alignByBaseline()
                 )
                 Text(
                     text = "v${BuildConfig.VERSION_NAME}",
                     color = LingerColors.TextMuted,
                     fontSize = 12.sp,
-                    modifier = Modifier.padding(bottom = 3.dp)
+                    style = TextStyle(fontFeatureSettings = "tnum"),
+                    modifier = Modifier.alignByBaseline()
                 )
             }
 
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(42.dp)
+                    .size(48.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.08f))
                     .border(1.dp, Color.White.copy(alpha = 0.14f), CircleShape)
@@ -115,15 +117,15 @@ fun StatsScreen(
             }
         }
 
-        Spacer(Modifier.height(18.dp))
+        Spacer(Modifier.height(16.dp))
 
-        // Cobalt Banner Card (Linger Local — 100% Free & Offline replacement for Linger Pro)
+        // Cobalt Banner Card (Linger Local — Clean SansSerif, zero italic/serif)
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(
                     Brush.horizontalGradient(
                         colors = listOf(LingerColors.Indigo, Color(0xFF535CEB), LingerColors.IndigoDeep)
@@ -139,19 +141,18 @@ fun StatsScreen(
                 ) {
                     Text(
                         text = "Linger Local",
-                        fontFamily = LingerColors.SerifFamily,
-                        fontStyle = FontStyle.Italic,
                         fontSize = 20.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = Color.White
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1
                     )
                     Box(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(Color.White.copy(alpha = 0.2f))
-                            .padding(horizontal = 8.dp, vertical = 2.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
-                        Text("纯本地零上传", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                        Text("纯本地零上传", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
                     }
                 }
                 Text(
@@ -160,15 +161,17 @@ fun StatsScreen(
                     } else {
                         "已连接本机系统相册（$totalLibraryCount 项）· 点击切换演示"
                     },
-                    color = Color.White.copy(alpha = 0.85f),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 4.dp)
+                    color = Color.White.copy(alpha = 0.88f),
+                    fontSize = 13.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 6.dp)
                 )
             }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(44.dp)
                     .clip(CircleShape)
                     .background(Color.White.copy(alpha = 0.2f))
             ) {
@@ -178,7 +181,6 @@ fun StatsScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // Three Done-List Breakdown Cards (quliu_08.jpg)
         StatsCategoryCard("照片", Icons.Rounded.Image, stats.photos)
         Spacer(Modifier.height(12.dp))
         StatsCategoryCard("截屏", Icons.Rounded.Screenshot, stats.screenshots)
@@ -190,9 +192,9 @@ fun StatsScreen(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(22.dp))
+                .clip(RoundedCornerShape(20.dp))
                 .background(LingerColors.Surface.copy(alpha = 0.94f))
-                .border(1.dp, LingerColors.Hairline, RoundedCornerShape(22.dp))
+                .border(1.dp, LingerColors.Hairline, RoundedCornerShape(20.dp))
                 .padding(16.dp)
         ) {
             Row(
@@ -200,7 +202,7 @@ fun StatsScreen(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Icon(Icons.Rounded.Storage, null, tint = LingerColors.TextSecondary, modifier = Modifier.size(16.dp))
-                Text("腾出空间", color = LingerColors.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                Text("腾出空间", color = LingerColors.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
             }
 
             Text(
@@ -208,6 +210,7 @@ fun StatsScreen(
                 color = Color.White,
                 fontSize = 28.sp,
                 fontWeight = FontWeight.Bold,
+                style = TextStyle(fontFeatureSettings = "tnum"),
                 modifier = Modifier.padding(top = 8.dp)
             )
 
@@ -251,9 +254,9 @@ private fun StatsCategoryCard(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(22.dp))
+            .clip(RoundedCornerShape(20.dp))
             .background(LingerColors.Surface.copy(alpha = 0.94f))
-            .border(1.dp, LingerColors.Hairline, RoundedCornerShape(22.dp))
+            .border(1.dp, LingerColors.Hairline, RoundedCornerShape(20.dp))
             .padding(16.dp)
     ) {
         Row(
@@ -261,12 +264,15 @@ private fun StatsCategoryCard(
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Icon(icon, null, tint = LingerColors.TextSecondary, modifier = Modifier.size(16.dp))
-            Text(title, color = LingerColors.TextSecondary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Text(title, color = LingerColors.TextSecondary, fontSize = 14.sp, fontWeight = FontWeight.Medium)
         }
 
         Spacer(Modifier.height(12.dp))
 
-        Row(modifier = Modifier.fillMaxWidth()) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
             StatColumn(
                 label = "查看",
                 value = data.viewed.toString(),
@@ -305,14 +311,17 @@ private fun StatColumn(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Icon(icon, null, tint = tint, modifier = Modifier.size(12.dp))
-            Text(label, color = tint, fontSize = 11.sp, fontWeight = FontWeight.Medium)
+            Icon(icon, null, tint = tint, modifier = Modifier.size(13.dp))
+            Text(label, color = tint, fontSize = 12.sp, fontWeight = FontWeight.Medium)
         }
         Text(
             text = value,
             color = Color.White,
             fontSize = 20.sp,
             fontWeight = FontWeight.Bold,
+            style = TextStyle(fontFeatureSettings = "tnum"),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(top = 4.dp)
         )
     }
@@ -325,6 +334,11 @@ private fun LegendDot(text: String, color: Color) {
         horizontalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(color))
-        Text(text, color = LingerColors.TextSecondary, fontSize = 11.sp)
+        Text(
+            text = text,
+            color = LingerColors.TextSecondary,
+            fontSize = 12.sp,
+            style = TextStyle(fontFeatureSettings = "tnum")
+        )
     }
 }
