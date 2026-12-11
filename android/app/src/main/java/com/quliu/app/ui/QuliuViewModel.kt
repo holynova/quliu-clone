@@ -37,6 +37,7 @@ data class QuliuUiState(
     val isLoading: Boolean = true,
     val hasMediaPermission: Boolean = false,
     val hasDirectDeletePermission: Boolean = false,
+    val showGestureHintOnce: Boolean = false,
     val useDemoMode: Boolean = false,
     val activeTab: MainTab = MainTab.PHOTOS,
     val category: PhotoCategory = PhotoCategory.ALL,
@@ -79,8 +80,18 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
     private val db = QuliuDatabase.getInstance(application)
     private val repo = QuliuRepository(application, db.dao())
 
-    private val _uiState = MutableStateFlow(QuliuUiState())
+    private val _uiState = MutableStateFlow(
+        QuliuUiState(
+            settings = repo.loadBatchSettings(),
+            showGestureHintOnce = !repo.hasSeenGestureHint()
+        )
+    )
     val uiState: StateFlow<QuliuUiState> = _uiState.asStateFlow()
+
+    fun dismissGestureHintForever() {
+        repo.markGestureHintSeen()
+        _uiState.update { it.copy(showGestureHintOnce = false) }
+    }
 
     private val viewedSessionIds = HashSet<Long>()
     private val enrichedSessionIds = HashSet<Long>()
@@ -123,22 +134,30 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onLocationPermissionGranted() {
         synchronized(enrichedSessionIds) { enrichedSessionIds.clear() }
-        val s = _uiState.value
-        s.photoDeck.getOrNull(s.photoIndex)?.let { ensureEnriched(it) }
+        viewModelScope.launch {
+            repo.clearMissingLocationCache()
+            val s = _uiState.value
+            val targets = (-1..2).mapNotNull { offset ->
+                s.photoDeck.getOrNull(s.photoIndex + offset)
+            } + listOfNotNull(s.videoDeck.getOrNull(s.videoIndex))
+            targets.distinctBy { it.id }.forEach { ensureEnriched(it) }
+        }
     }
 
     fun refreshLibrary(useDemo: Boolean = _uiState.value.useDemoMode) {
         viewModelScope.launch {
             _uiState.update { it.copy(isLoading = true) }
+            val savedSettings = repo.loadBatchSettings()
             val items = repo.loadLibrary(useDemo)
             val stats = repo.loadStats()
             val cur = _uiState.value
-            val pDeck = buildRandomPhotoDeck(items, cur.category, cur.settings.photoGroupSize)
-            val vDeck = buildRandomVideoDeck(items, cur.settings.videoGroupSize)
+            val pDeck = buildRandomPhotoDeck(items, cur.category, savedSettings.photoGroupSize)
+            val vDeck = buildRandomVideoDeck(items, savedSettings.videoGroupSize)
 
             _uiState.update {
                 it.copy(
                     isLoading = false,
+                    settings = savedSettings,
                     allItems = items,
                     stats = stats,
                     photoDeckIds = pDeck,
@@ -155,10 +174,13 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
     private fun buildRandomPhotoDeck(
         source: List<MediaItem>,
         category: PhotoCategory,
-        groupSize: Int
+        groupSize: Int,
+        excludedIds: Set<Long> = emptySet()
     ): List<Long> {
         val candidates = source.filter { item ->
-            item.kind == MediaKind.PHOTO && (category == PhotoCategory.ALL || item.category == category)
+            item.kind == MediaKind.PHOTO &&
+                !excludedIds.contains(item.id) &&
+                (category == PhotoCategory.ALL || item.category == category)
         }.shuffled().toMutableList()
 
         // Ensure first demo card isn't an intentional blur sample for crisp first impression
@@ -187,7 +209,7 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
 
     fun changeCategory(category: PhotoCategory) {
         val s = _uiState.value
-        val nextDeck = buildRandomPhotoDeck(s.allItems, category, s.settings.photoGroupSize)
+        val nextDeck = buildRandomPhotoDeck(s.allItems, category, s.settings.photoGroupSize, s.pendingTrashIds)
         _uiState.update {
             it.copy(
                 category = category,
@@ -198,9 +220,10 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateGroupSizes(photoSize: Int, videoSize: Int) {
-        val s = _uiState.value
         val nextSettings = BatchSettings(photoSize, videoSize)
-        val pDeck = buildRandomPhotoDeck(s.allItems, s.category, photoSize)
+        repo.saveBatchSettings(nextSettings)
+        val s = _uiState.value
+        val pDeck = buildRandomPhotoDeck(s.allItems, s.category, photoSize, s.pendingTrashIds)
         val vDeck = buildRandomVideoDeck(s.allItems, videoSize)
         _uiState.update {
             it.copy(
@@ -217,7 +240,7 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
 
     fun drawNewPhotoBatch() {
         val s = _uiState.value
-        val pDeck = buildRandomPhotoDeck(s.allItems, s.category, s.settings.photoGroupSize)
+        val pDeck = buildRandomPhotoDeck(s.allItems, s.category, s.settings.photoGroupSize, s.pendingTrashIds)
         _uiState.update {
             it.copy(
                 photoDeckIds = pDeck,
@@ -249,6 +272,17 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onItemViewed(item: MediaItem) {
         ensureEnriched(item)
+        // Prefetch EXIF/GPS/ambient for neighboring cards in active deck so dates & cities render instantly
+        val s = _uiState.value
+        if (item.kind == MediaKind.PHOTO) {
+            val deck = s.photoDeck
+            val idx = deck.indexOfFirst { it.id == item.id }
+            if (idx >= 0) {
+                for (offset in listOf(-1, 1, 2)) {
+                    deck.getOrNull(idx + offset)?.let { ensureEnriched(it) }
+                }
+            }
+        }
         if (!viewedSessionIds.add(item.id)) return
         viewModelScope.launch {
             val next = _uiState.value.stats.let { st ->
@@ -279,10 +313,14 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
 
     fun markPhotoForBatchTrash(item: MediaItem) {
         _uiState.update { s ->
+            val oldIdx = s.photoDeckIds.indexOf(item.id).takeIf { it >= 0 } ?: s.photoIndex
+            val nextDeckIds = s.photoDeckIds.filterNot { it == item.id }
+            val nextIndex = oldIdx.coerceIn(0, nextDeckIds.size)
             s.copy(
+                photoDeckIds = nextDeckIds,
+                photoIndex = nextIndex,
                 pendingTrashIds = s.pendingTrashIds + item.id,
-                undoStack = s.undoStack + UndoAction.PhotoMarked(item.id, s.photoIndex),
-                photoIndex = (s.photoIndex + 1).coerceAtMost(s.photoDeckIds.size),
+                undoStack = s.undoStack + UndoAction.PhotoMarked(item.id, oldIdx),
                 toastMessage = "已标记待删 · 本组结束后统一确认"
             )
         }
@@ -290,17 +328,52 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
 
     fun togglePendingTrashInDaySheet(item: MediaItem) {
         _uiState.update { s ->
-            val next = if (s.pendingTrashIds.contains(item.id)) {
-                s.pendingTrashIds - item.id
+            if (s.pendingTrashIds.contains(item.id)) {
+                val nextDeck = if (s.photoDeckIds.contains(item.id) || item.kind != MediaKind.PHOTO) {
+                    s.photoDeckIds
+                } else {
+                    val m = s.photoDeckIds.toMutableList()
+                    val pos = s.photoIndex.coerceIn(0, m.size)
+                    m.add(pos, item.id)
+                    m
+                }
+                s.copy(
+                    photoDeckIds = nextDeck,
+                    pendingTrashIds = s.pendingTrashIds - item.id,
+                    undoStack = s.undoStack.filterNot { it is UndoAction.PhotoMarked && it.itemId == item.id }
+                )
             } else {
-                s.pendingTrashIds + item.id
+                val oldIdx = s.photoDeckIds.indexOf(item.id)
+                val nextDeck = s.photoDeckIds.filterNot { it == item.id }
+                val nextIdx = if (oldIdx >= 0 && oldIdx < s.photoIndex) {
+                    (s.photoIndex - 1).coerceAtLeast(0)
+                } else {
+                    s.photoIndex.coerceIn(0, nextDeck.size)
+                }
+                s.copy(
+                    photoDeckIds = nextDeck,
+                    photoIndex = nextIdx,
+                    pendingTrashIds = s.pendingTrashIds + item.id
+                )
             }
-            s.copy(pendingTrashIds = next)
         }
     }
 
     fun restorePendingTrashItem(id: Long) {
-        _uiState.update { s -> s.copy(pendingTrashIds = s.pendingTrashIds - id) }
+        _uiState.update { s ->
+            val item = s.itemById[id]
+            val nextDeck = if (item?.kind == MediaKind.PHOTO && !s.photoDeckIds.contains(id)) {
+                val m = s.photoDeckIds.toMutableList()
+                val pos = s.photoIndex.coerceIn(0, m.size)
+                m.add(pos, id)
+                m
+            } else s.photoDeckIds
+            s.copy(
+                photoDeckIds = nextDeck,
+                pendingTrashIds = s.pendingTrashIds - id,
+                undoStack = s.undoStack.filterNot { it is UndoAction.PhotoMarked && it.itemId == id }
+            )
+        }
     }
 
     fun undoLastAction() {
@@ -309,9 +382,16 @@ class QuliuViewModel(application: Application) : AndroidViewModel(application) {
         when (last) {
             is UndoAction.PhotoMarked -> {
                 _uiState.update { s ->
+                    val mutable = s.photoDeckIds.toMutableList()
+                    if (!mutable.contains(last.itemId)) {
+                        val insertAt = last.previousIndex.coerceIn(0, mutable.size)
+                        mutable.add(insertAt, last.itemId)
+                    }
+                    val targetIdx = mutable.indexOf(last.itemId).coerceAtLeast(0)
                     s.copy(
+                        photoDeckIds = mutable,
                         pendingTrashIds = s.pendingTrashIds - last.itemId,
-                        photoIndex = last.previousIndex.coerceIn(0, (s.photoDeckIds.size - 1).coerceAtLeast(0)),
+                        photoIndex = targetIdx,
                         toastMessage = "已撤回上一张照片"
                     )
                 }

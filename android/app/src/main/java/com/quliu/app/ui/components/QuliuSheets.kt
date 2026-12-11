@@ -54,6 +54,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -70,6 +71,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -101,8 +103,10 @@ fun PhotoDetailSheet(
     onOpenBackToThatDay: (MediaItem) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = Color(0xFF141317),
         contentColor = Color.White,
         dragHandle = null
@@ -688,9 +692,11 @@ fun GroupSizeSheet(
 ) {
     var photoSize by remember(settings.photoGroupSize) { mutableIntStateOf(settings.photoGroupSize) }
     var videoSize by remember(settings.videoGroupSize) { mutableIntStateOf(settings.videoGroupSize) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = Color(0xFF1B1B22),
         contentColor = Color.White
     ) {
@@ -803,15 +809,19 @@ fun BatchConfirmSheet(
 ) {
     val context = LocalContext.current
     val totalBytes = items.sumOf { it.sizeBytes }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val maxSheetHeight = (LocalConfiguration.current.screenHeightDp * 0.78f).dp
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = Color(0xFF16161D),
         contentColor = Color.White
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
+                .heightIn(max = maxSheetHeight)
                 .padding(horizontal = 20.dp)
                 .padding(bottom = 22.dp)
                 .navigationBarsPadding()
@@ -844,7 +854,10 @@ fun BatchConfirmSheet(
                     columns = GridCells.Fixed(3),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth().height(250.dp)
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .heightIn(min = 104.dp, max = 240.dp)
                 ) {
                     items(items, key = { it.id }) { item ->
                         Box(
@@ -1067,8 +1080,10 @@ fun SettingsSheet(
     onResetDemo: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     ModalBottomSheet(
         onDismissRequest = onDismiss,
+        sheetState = sheetState,
         containerColor = Color(0xFF17171F),
         contentColor = Color.White
     ) {

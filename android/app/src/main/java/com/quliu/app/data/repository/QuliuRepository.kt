@@ -1,21 +1,25 @@
 package com.quliu.app.data.repository
 
+import android.Manifest
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Context
 import android.content.IntentSender
+import android.content.pm.PackageManager
 import android.media.MediaMetadataRetriever
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.provider.MediaStore
+import androidx.core.content.ContextCompat
 import java.io.File
 import androidx.exifinterface.media.ExifInterface
 import com.quliu.app.data.db.DemoTrashedEntity
 import com.quliu.app.data.db.DoneStatsEntity
 import com.quliu.app.data.db.MediaMetaCacheEntity
 import com.quliu.app.data.db.QuliuDao
+import com.quliu.app.data.model.BatchSettings
 import com.quliu.app.data.model.CategoryDoneStats
 import com.quliu.app.data.model.DoneStats
 import com.quliu.app.data.model.ExifMetadata
@@ -33,6 +37,38 @@ class QuliuRepository(
     private val context: Context,
     private val dao: QuliuDao
 ) {
+    private val prefs = context.getSharedPreferences("quliu_prefs", Context.MODE_PRIVATE)
+
+    fun loadBatchSettings(): BatchSettings {
+        val p = prefs.getInt("photo_group_size", 30)
+        val v = prefs.getInt("video_group_size", 15)
+        return BatchSettings(
+            photoGroupSize = if (p in BatchSettings.OPTIONS) p else 30,
+            videoGroupSize = if (v in BatchSettings.OPTIONS) v else 15
+        )
+    }
+
+    fun saveBatchSettings(settings: BatchSettings) {
+        prefs.edit()
+            .putInt("photo_group_size", settings.photoGroupSize)
+            .putInt("video_group_size", settings.videoGroupSize)
+            .apply()
+    }
+
+    fun hasSeenGestureHint(): Boolean = prefs.getBoolean("has_seen_gesture_hint", false)
+
+    fun markGestureHintSeen() {
+        prefs.edit().putBoolean("has_seen_gesture_hint", true).apply()
+    }
+
+    fun hasMediaLocationPermission(): Boolean {
+        return Build.VERSION.SDK_INT < Build.VERSION_CODES.Q ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_MEDIA_LOCATION) == PackageManager.PERMISSION_GRANTED
+    }
+
+    suspend fun clearMissingLocationCache() = withContext(Dispatchers.IO) {
+        dao.clearMissingLocationCache()
+    }
     suspend fun loadLibrary(useDemo: Boolean): List<MediaItem> = withContext(Dispatchers.IO) {
         val metaMap = dao.getAllMetaCache().associateBy { it.mediaId }
         if (useDemo) {
@@ -123,6 +159,11 @@ class QuliuRepository(
 
                     val cached = metaMap[id]
                     val uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id).toString()
+                    val resolvedCity = cached?.let {
+                        if (it.latitude != null && it.longitude != null) {
+                            OfflineCityGeocoder.formatLocationOrCoords(it.latitude, it.longitude) ?: it.provinceCity
+                        } else it.provinceCity
+                    }
 
                     list.add(
                         MediaItem(
@@ -145,7 +186,7 @@ class QuliuRepository(
                                 focalLength = cached?.focalLength ?: "26 mm",
                                 altitudeM = cached?.altitudeM
                             ),
-                            provinceCity = cached?.provinceCity,
+                            provinceCity = resolvedCity,
                             latitude = cached?.latitude,
                             longitude = cached?.longitude,
                             isDemo = false,
@@ -204,6 +245,11 @@ class QuliuRepository(
                     }
                     val cached = metaMap[uniqueId]
                     val uri = ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, rawId).toString()
+                    val resolvedCity = cached?.let {
+                        if (it.latitude != null && it.longitude != null) {
+                            OfflineCityGeocoder.formatLocationOrCoords(it.latitude, it.longitude) ?: it.provinceCity
+                        } else it.provinceCity
+                    }
 
                     list.add(
                         MediaItem(
@@ -227,7 +273,7 @@ class QuliuRepository(
                                 focalLength = cached?.focalLength ?: "24 mm",
                                 altitudeM = cached?.altitudeM
                             ),
-                            provinceCity = cached?.provinceCity,
+                            provinceCity = resolvedCity,
                             latitude = cached?.latitude,
                             longitude = cached?.longitude,
                             isDemo = false,
@@ -260,6 +306,7 @@ class QuliuRepository(
         var lat = item.latitude
         var lng = item.longitude
         var city = item.provinceCity
+        var takenMillis = item.takenAtMillis
 
         if (item.kind == MediaKind.PHOTO) {
             val exifInterface = runCatching {
@@ -271,6 +318,11 @@ class QuliuRepository(
             }.getOrNull()
 
             if (exifInterface != null) {
+                val exifDateOrig = exifInterface.dateTimeOriginal
+                if (exifDateOrig != null && exifDateOrig > 100_000_000_000L) {
+                    takenMillis = exifDateOrig
+                }
+
                 val make = exifInterface.getAttribute(ExifInterface.TAG_MAKE)?.trim().orEmpty()
                 val model = exifInterface.getAttribute(ExifInterface.TAG_MODEL)?.trim().orEmpty()
                 val device = when {
@@ -309,7 +361,9 @@ class QuliuRepository(
                 if (ll != null && (ll[0] != 0.0 || ll[1] != 0.0)) {
                     lat = ll[0]
                     lng = ll[1]
-                    city = OfflineCityGeocoder.lookupCity(ll[0], ll[1])
+                    city = OfflineCityGeocoder.formatLocationOrCoords(ll[0], ll[1])
+                } else if (lat != null && lng != null) {
+                    city = OfflineCityGeocoder.formatLocationOrCoords(lat, lng)
                 }
             }
         } else {
@@ -317,17 +371,18 @@ class QuliuRepository(
             runCatching {
                 val r = MediaMetadataRetriever()
                 try {
-                    r.setDataSource(context, originalUri)
+                    runCatching { r.setDataSource(context, originalUri) }
+                        .onFailure { r.setDataSource(context, baseUri) }
                     val loc = r.extractMetadata(MediaMetadataRetriever.METADATA_KEY_LOCATION)
                     if (!loc.isNullOrBlank()) {
                         val m = Regex("""([+-]\d+(?:\.\d+)?)([+-]\d+(?:\.\d+)?)""").find(loc)
                         if (m != null) {
                             val la = m.groupValues[1].toDoubleOrNull()
                             val ln = m.groupValues[2].toDoubleOrNull()
-                            if (la != null && ln != null) {
+                            if (la != null && ln != null && (la != 0.0 || ln != 0.0)) {
                                 lat = la
                                 lng = ln
-                                city = OfflineCityGeocoder.lookupCity(la, ln)
+                                city = OfflineCityGeocoder.formatLocationOrCoords(la, ln)
                             }
                         }
                     }
@@ -338,6 +393,7 @@ class QuliuRepository(
         }
 
         val updated = item.copy(
+            takenAtMillis = takenMillis,
             ambientColorArgb = ambient,
             exif = exifMeta,
             provinceCity = city,
@@ -346,22 +402,24 @@ class QuliuRepository(
             exifLoaded = true
         )
 
-        dao.upsertMetaCache(
-            MediaMetaCacheEntity(
-                mediaId = item.id,
-                isFavorite = item.isFavorite,
-                ambientColorArgb = ambient,
-                deviceModel = exifMeta.deviceModel,
-                aperture = exifMeta.aperture,
-                shutter = exifMeta.shutter,
-                iso = exifMeta.iso,
-                focalLength = exifMeta.focalLength,
-                altitudeM = exifMeta.altitudeM,
-                provinceCity = city,
-                latitude = lat,
-                longitude = lng
+        if (hasMediaLocationPermission() || (lat != null && lng != null)) {
+            dao.upsertMetaCache(
+                MediaMetaCacheEntity(
+                    mediaId = item.id,
+                    isFavorite = item.isFavorite,
+                    ambientColorArgb = ambient,
+                    deviceModel = exifMeta.deviceModel,
+                    aperture = exifMeta.aperture,
+                    shutter = exifMeta.shutter,
+                    iso = exifMeta.iso,
+                    focalLength = exifMeta.focalLength,
+                    altitudeM = exifMeta.altitudeM,
+                    provinceCity = city,
+                    latitude = lat,
+                    longitude = lng
+                )
             )
-        )
+        }
         updated
     }
 

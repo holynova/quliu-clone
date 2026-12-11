@@ -4,7 +4,6 @@ import android.net.Uri
 import android.view.ViewGroup
 import androidx.annotation.OptIn
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -15,7 +14,9 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -29,6 +30,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Favorite
 import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Replay
@@ -47,13 +49,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -117,6 +121,13 @@ fun VideoFeedScreen(
         pageCount = { videos.size }
     )
     var muted by remember { mutableStateOf(false) }
+
+    LaunchedEffect(videos.firstOrNull()?.id, videos.size) {
+        val target = currentIndex.coerceIn(0, videos.lastIndex)
+        if (pagerState.currentPage != target) {
+            pagerState.scrollToPage(target)
+        }
+    }
 
     LaunchedEffect(pagerState.currentPage, videos.size) {
         val safe = pagerState.currentPage.coerceIn(0, videos.lastIndex)
@@ -263,7 +274,7 @@ fun VideoFeedScreen(
         }
 
         if (activeVideo != null) {
-            // Top Overlay: Counter & Sound Toggle
+            // Top Overlay: Borderless Counter & Sound Toggle (Proposal A)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -274,19 +285,17 @@ fun VideoFeedScreen(
                     .padding(horizontal = 16.dp, vertical = 12.dp)
             ) {
                 Box(
-                    contentAlignment = Alignment.Center,
+                    contentAlignment = Alignment.CenterStart,
                     modifier = Modifier
                         .heightIn(min = 40.dp)
-                        .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.48f))
-                        .padding(horizontal = 13.dp, vertical = 7.dp)
+                        .padding(horizontal = 4.dp, vertical = 7.dp)
                 ) {
                     Text(
                         text = "短视频 · ${pagerState.currentPage + 1}/${videos.size} · ${OfflineCityGeocoder.formatBytes(activeVideo.sizeBytes)}",
                         color = Color.White.copy(alpha = 0.94f),
-                        fontSize = 12.sp,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.Medium,
-                        style = TextStyle(fontFeatureSettings = "tnum"),
+                        style = TextStyle(fontFeatureSettings = "tnum", shadow = VideoTextShadow),
                         maxLines = 1
                     )
                 }
@@ -296,14 +305,13 @@ fun VideoFeedScreen(
                     modifier = Modifier
                         .size(48.dp)
                         .clip(CircleShape)
-                        .background(Color.Black.copy(alpha = 0.48f))
                         .clickable { muted = !muted }
                 ) {
-                    Icon(
+                    VideoShadowedIcon(
                         imageVector = if (muted) Icons.AutoMirrored.Rounded.VolumeOff else Icons.AutoMirrored.Rounded.VolumeUp,
                         contentDescription = if (muted) "取消静音" else "静音",
                         tint = Color.White,
-                        modifier = Modifier.size(20.dp)
+                        modifier = Modifier.size(23.dp)
                     )
                 }
             }
@@ -363,30 +371,53 @@ fun VideoFeedScreen(
                         .padding(end = 72.dp)
                         .clickable { onOpenDetails(activeVideo) }
                 ) {
-                    Text(
-                        text = OfflineCityGeocoder.formatRelativeTimeZh(activeVideo.takenAtMillis),
-                        color = Color.White,
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1
-                    )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(top = 3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
-                            text = activeVideo.provinceCity ?: activeVideo.displayName,
-                            color = Color.White.copy(alpha = 0.88f),
-                            fontSize = 13.sp,
+                            text = OfflineCityGeocoder.formatDateTimeDotZh(activeVideo.takenAtMillis),
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(fontFeatureSettings = "tnum", shadow = VideoTextShadow),
+                            maxLines = 1,
+                            modifier = Modifier.weight(1f, fill = false).alignByBaseline()
+                        )
+                        Text(
+                            text = OfflineCityGeocoder.formatRelativeTimeZh(activeVideo.takenAtMillis),
+                            color = Color.White.copy(alpha = 0.78f),
+                            fontSize = 12.sp,
+                            style = TextStyle(shadow = VideoTextShadow),
+                            maxLines = 1,
+                            modifier = Modifier.alignByBaseline()
+                        )
+                    }
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.padding(top = 4.dp)
+                    ) {
+                        VideoShadowedIcon(
+                            imageVector = Icons.Rounded.LocationOn,
+                            contentDescription = null,
+                            tint = if (activeVideo.provinceCity != null) LingerColors.IndigoBright else Color.White.copy(alpha = 0.62f),
+                            modifier = Modifier.size(15.dp)
+                        )
+                        Text(
+                            text = activeVideo.provinceCity ?: "未记录拍摄地点",
+                            color = if (activeVideo.provinceCity != null) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.72f),
+                            fontSize = 13.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            style = TextStyle(shadow = VideoTextShadow),
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.weight(1f, fill = false)
                         )
-                        Icon(
+                        VideoShadowedIcon(
                             imageVector = Icons.Rounded.KeyboardArrowUp,
                             contentDescription = "视频详情",
-                            tint = Color.White.copy(alpha = 0.75f),
+                            tint = Color.White.copy(alpha = 0.78f),
                             modifier = Modifier.size(16.dp)
                         )
                     }
@@ -426,9 +457,38 @@ fun VideoFeedScreen(
     }
 }
 
+private val VideoTextShadow = Shadow(
+    color = Color.Black.copy(alpha = 0.72f),
+    offset = Offset(0f, 2f),
+    blurRadius = 6f
+)
+
+@Composable
+private fun VideoShadowedIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = 0.48f),
+            modifier = modifier.offset(y = 1.dp)
+        )
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = modifier
+        )
+    }
+}
+
 @Composable
 private fun VideoRailButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    icon: ImageVector,
     tint: Color,
     desc: String,
     enabled: Boolean = true,
@@ -439,10 +499,13 @@ private fun VideoRailButton(
         modifier = Modifier
             .size(48.dp)
             .clip(CircleShape)
-            .background(Color.Black.copy(alpha = if (enabled) 0.56f else 0.34f))
-            .border(1.dp, Color.White.copy(alpha = if (enabled) 0.14f else 0.08f), CircleShape)
             .clickable(enabled = enabled, onClick = onClick)
     ) {
-        Icon(imageVector = icon, contentDescription = desc, tint = tint, modifier = Modifier.size(22.dp))
+        VideoShadowedIcon(
+            imageVector = icon,
+            contentDescription = desc,
+            tint = if (enabled) tint else tint.copy(alpha = 0.36f),
+            modifier = Modifier.size(25.dp)
+        )
     }
 }

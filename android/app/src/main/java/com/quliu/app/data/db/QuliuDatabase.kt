@@ -64,6 +64,9 @@ interface QuliuDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertMetaCache(entity: MediaMetaCacheEntity)
 
+    @Query("DELETE FROM media_meta_cache WHERE latitude IS NULL OR longitude IS NULL")
+    suspend fun clearMissingLocationCache()
+
     @Query("SELECT mediaId FROM demo_trashed")
     suspend fun getDemoTrashedIds(): List<Long>
 

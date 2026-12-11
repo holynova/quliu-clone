@@ -5,6 +5,7 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -47,6 +48,7 @@ import androidx.compose.material.icons.rounded.GifBox
 import androidx.compose.material.icons.rounded.Image
 import androidx.compose.material.icons.rounded.KeyboardArrowDown
 import androidx.compose.material.icons.rounded.KeyboardArrowUp
+import androidx.compose.material.icons.rounded.LocationOn
 import androidx.compose.material.icons.rounded.PhotoCameraFront
 import androidx.compose.material.icons.rounded.Replay
 import androidx.compose.material.icons.rounded.Screenshot
@@ -62,6 +64,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,8 +75,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -120,6 +125,35 @@ private fun lerpFloat(start: Float, stop: Float, fraction: Float): Float {
     return start + (stop - start) * t
 }
 
+private val IconTextShadow = Shadow(
+    color = Color.Black.copy(alpha = 0.72f),
+    offset = Offset(0f, 2f),
+    blurRadius = 6f
+)
+
+@Composable
+private fun ShadowedIcon(
+    imageVector: ImageVector,
+    contentDescription: String?,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Box(contentAlignment = Alignment.Center) {
+        Icon(
+            imageVector = imageVector,
+            contentDescription = null,
+            tint = Color.Black.copy(alpha = 0.45f),
+            modifier = modifier.offset(y = 1.dp)
+        )
+        Icon(
+            imageVector = imageVector,
+            contentDescription = contentDescription,
+            tint = tint,
+            modifier = modifier
+        )
+    }
+}
+
 @Composable
 fun PhotoBlindBoxScreen(
     deck: List<MediaItem>,
@@ -129,6 +163,8 @@ fun PhotoBlindBoxScreen(
     canUndo: Boolean,
     sameDayCount: Int,
     immersive: Boolean,
+    showGestureHintOnce: Boolean,
+    onDismissGestureHint: () -> Unit,
     onItemVisible: (MediaItem) -> Unit,
     onToggleImmersive: () -> Unit,
     onChangeCategory: (PhotoCategory) -> Unit,
@@ -157,6 +193,13 @@ fun PhotoBlindBoxScreen(
 
     LaunchedEffect(activeItem?.id) {
         if (activeItem != null) onItemVisible(activeItem)
+    }
+
+    LaunchedEffect(showGestureHintOnce) {
+        if (showGestureHintOnce) {
+            delay(3500)
+            onDismissGestureHint()
+        }
     }
 
     // Prefetch adjacent photos at exact hero resolution & memoryCacheKey for zero-flicker switching
@@ -248,31 +291,30 @@ fun PhotoBlindBoxScreen(
                     .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 8.dp)
             ) {
-                // Left: Category Dropdown Pill
+                // Left: Borderless Category Trigger (Proposal A)
                 Box(modifier = Modifier.align(Alignment.CenterStart)) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
                         modifier = Modifier
                             .heightIn(min = 44.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.36f))
-                            .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
+                            .clip(RoundedCornerShape(12.dp))
                             .clickable { menuExpanded = true }
-                            .padding(horizontal = 14.dp, vertical = 10.dp)
+                            .padding(horizontal = 8.dp, vertical = 10.dp)
                     ) {
                         Text(
                             text = category.label,
                             color = Color.White,
-                            fontSize = 14.sp,
-                            fontWeight = FontWeight.Medium,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            style = TextStyle(shadow = IconTextShadow),
                             maxLines = 1
                         )
-                        Icon(
+                        ShadowedIcon(
                             imageVector = Icons.Rounded.KeyboardArrowDown,
                             contentDescription = "切换分类",
                             tint = Color.White,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(18.dp)
                         )
                     }
 
@@ -377,10 +419,10 @@ fun PhotoBlindBoxScreen(
                     }
                 }
 
-                // Right: Pending Trash Pill + Share Button (48dp touch targets)
+                // Right: Borderless Pending Trash Trigger + Share Button (Proposal A, 44-48dp hit targets)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier.align(Alignment.CenterEnd)
                 ) {
                     if (pendingTrashCount > 0) {
@@ -389,24 +431,22 @@ fun PhotoBlindBoxScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp),
                             modifier = Modifier
                                 .heightIn(min = 44.dp)
-                                .clip(CircleShape)
-                                .background(LingerColors.CoralRed.copy(alpha = 0.25f))
-                                .border(1.dp, LingerColors.CoralRed.copy(alpha = 0.55f), CircleShape)
+                                .clip(RoundedCornerShape(12.dp))
                                 .clickable { onOpenBatchConfirm() }
-                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .padding(horizontal = 10.dp, vertical = 9.dp)
                         ) {
-                            Icon(
+                            ShadowedIcon(
                                 imageVector = Icons.Rounded.DeleteOutline,
                                 contentDescription = "待删清单",
-                                tint = Color(0xFFFF8A8C),
-                                modifier = Modifier.size(16.dp)
+                                tint = LingerColors.CoralRed,
+                                modifier = Modifier.size(19.dp)
                             )
                             Text(
                                 text = pendingTrashCount.toString(),
-                                color = Color(0xFFFF8A8C),
-                                fontSize = 13.sp,
+                                color = LingerColors.CoralRed,
+                                fontSize = 14.sp,
                                 fontWeight = FontWeight.Bold,
-                                style = TextStyle(fontFeatureSettings = "tnum")
+                                style = TextStyle(fontFeatureSettings = "tnum", shadow = IconTextShadow)
                             )
                         }
                     }
@@ -417,15 +457,13 @@ fun PhotoBlindBoxScreen(
                             modifier = Modifier
                                 .size(46.dp)
                                 .clip(CircleShape)
-                                .background(Color.Black.copy(alpha = 0.36f))
-                                .border(1.dp, Color.White.copy(alpha = 0.16f), CircleShape)
                                 .clickable { onShare(activeItem) }
                         ) {
-                            Icon(
+                            ShadowedIcon(
                                 imageVector = Icons.Rounded.Share,
                                 contentDescription = "分享",
                                 tint = Color.White,
-                                modifier = Modifier.size(19.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                         }
                     }
@@ -433,14 +471,24 @@ fun PhotoBlindBoxScreen(
             }
         }
 
+        val stageBottomPadding by animateDpAsState(
+            targetValue = when {
+                immersive -> 0.dp
+                showGestureHintOnce -> 114.dp
+                else -> 88.dp
+            },
+            animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing),
+            label = "stage_bottom_padding"
+        )
+
         // Main Card Stage
         BoxWithConstraints(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(
-                    top = if (immersive) 0.dp else 64.dp,
-                    bottom = if (immersive) 0.dp else 116.dp
+                    top = if (immersive) 0.dp else 62.dp,
+                    bottom = stageBottomPadding
                 )
         ) {
             val stageWidthPx = constraints.maxWidth.toFloat().coerceAtLeast(1f)
@@ -820,20 +868,57 @@ fun PhotoBlindBoxScreen(
                                     }
                                     .shadow(if (isPrimary) 24.dp else 10.dp, RoundedCornerShape(cornerRadius))
                                     .clip(RoundedCornerShape(cornerRadius))
-                                    .background(Color.Black)
+                                    .background(Color(0xFF0E0E13))
                                     .then(interactionModifiers)
                             ) {
-                                AsyncImage(
-                                    model = ImageRequest.Builder(context)
+                                var measuredAspect by remember(slotItem.id) {
+                                    val fallback = if (slotItem.width > 0 && slotItem.height > 0) {
+                                        slotItem.width.toFloat() / slotItem.height.toFloat()
+                                    } else {
+                                        0.75f
+                                    }
+                                    mutableFloatStateOf(fallback)
+                                }
+                                val isLandscapeOrSquare = measuredAspect > 0.95f
+                                val heroRequest = remember(slotItem.id, slotItem.contentUri) {
+                                    ImageRequest.Builder(context)
                                         .data(slotItem.contentUri)
                                         .size(1080)
                                         .precision(Precision.INEXACT)
                                         .memoryCacheKey("hero_${slotItem.id}")
                                         .placeholderMemoryCacheKey("hero_${slotItem.id}")
                                         .crossfade(false)
-                                        .build(),
+                                        .build()
+                                }
+
+                                // Soft ambient backdrop for landscape/square photos so zero horizontal framing is lost
+                                if (isLandscapeOrSquare && !immersive) {
+                                    AsyncImage(
+                                        model = heroRequest,
+                                        contentDescription = null,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .blur(36.dp)
+                                            .graphicsLayer { alpha = 0.42f }
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Color.Black.copy(alpha = 0.30f))
+                                    )
+                                }
+
+                                AsyncImage(
+                                    model = heroRequest,
                                     contentDescription = slotItem.displayName,
-                                    contentScale = if (immersive) ContentScale.Fit else ContentScale.Crop,
+                                    contentScale = if (immersive || isLandscapeOrSquare) ContentScale.Fit else ContentScale.Crop,
+                                    onSuccess = { state ->
+                                        val drawable = state.result.drawable
+                                        if (drawable.intrinsicWidth > 0 && drawable.intrinsicHeight > 0) {
+                                            measuredAspect = drawable.intrinsicWidth.toFloat() / drawable.intrinsicHeight.toFloat()
+                                        }
+                                    },
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .then(if (isPrimary && upBlurDp > 0.5.dp) Modifier.blur(upBlurDp) else Modifier)
@@ -845,10 +930,10 @@ fun PhotoBlindBoxScreen(
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
                                             .fillMaxWidth()
-                                            .height(172.dp)
+                                            .height(196.dp)
                                             .background(
                                                 Brush.verticalGradient(
-                                                    colors = listOf(Color.Transparent, Color(0xD8000000))
+                                                    colors = listOf(Color.Transparent, Color(0xDC000000))
                                                 )
                                             )
                                     )
@@ -860,15 +945,13 @@ fun PhotoBlindBoxScreen(
                                         modifier = Modifier
                                             .align(Alignment.TopStart)
                                             .padding(14.dp)
-                                            .size(36.dp)
-                                            .clip(CircleShape)
-                                            .background(Color.Black.copy(alpha = 0.48f))
+                                            .size(32.dp)
                                     ) {
-                                        Icon(
+                                        ShadowedIcon(
                                             imageVector = Icons.Rounded.Favorite,
                                             contentDescription = "已收藏",
                                             tint = LingerColors.CoralRed,
-                                            modifier = Modifier.size(18.dp)
+                                            modifier = Modifier.size(21.dp)
                                         )
                                     }
                                 }
@@ -890,131 +973,168 @@ fun PhotoBlindBoxScreen(
                                 }
 
                                 if (isPrimary && !immersive) {
-                                    Row(
-                                        verticalAlignment = Alignment.Bottom,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                    Column(
+                                        verticalArrangement = Arrangement.spacedBy(10.dp),
                                         modifier = Modifier
                                             .align(Alignment.BottomCenter)
                                             .fillMaxWidth()
-                                            .padding(horizontal = 16.dp, vertical = 16.dp)
+                                            .padding(horizontal = 16.dp, vertical = 14.dp)
                                     ) {
+                                        // Full-width Date, Time & Location Metadata (compact non-truncating date/time)
                                         Column(
                                             modifier = Modifier
-                                                .weight(1f)
+                                                .fillMaxWidth()
                                                 .clickable { onOpenDetails(slotItem) }
                                         ) {
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                                modifier = Modifier.fillMaxWidth()
                                             ) {
                                                 Text(
-                                                    text = OfflineCityGeocoder.formatRelativeTimeZh(slotItem.takenAtMillis),
+                                                    text = OfflineCityGeocoder.formatDateTimeDotZh(slotItem.takenAtMillis),
                                                     color = Color.White,
-                                                    fontSize = 18.sp,
+                                                    fontSize = 15.sp,
                                                     fontWeight = FontWeight.Bold,
+                                                    style = TextStyle(fontFeatureSettings = "tnum", shadow = IconTextShadow),
                                                     maxLines = 1,
-                                                    modifier = Modifier.alignByBaseline()
+                                                    modifier = Modifier
+                                                        .weight(1f, fill = false)
+                                                        .alignByBaseline()
                                                 )
                                                 Text(
-                                                    text = OfflineCityGeocoder.formatBytes(slotItem.sizeBytes),
+                                                    text = "${OfflineCityGeocoder.formatRelativeTimeZh(slotItem.takenAtMillis)} · ${OfflineCityGeocoder.formatBytes(slotItem.sizeBytes)}",
                                                     color = Color.White.copy(alpha = 0.78f),
                                                     fontSize = 12.sp,
-                                                    style = TextStyle(fontFeatureSettings = "tnum"),
+                                                    style = TextStyle(fontFeatureSettings = "tnum", shadow = IconTextShadow),
                                                     maxLines = 1,
                                                     modifier = Modifier.alignByBaseline()
                                                 )
                                             }
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(3.dp),
-                                                modifier = Modifier.padding(top = 3.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .padding(top = 4.dp)
                                             ) {
+                                                ShadowedIcon(
+                                                    imageVector = Icons.Rounded.LocationOn,
+                                                    contentDescription = null,
+                                                    tint = if (slotItem.provinceCity != null) LingerColors.IndigoBright else Color.White.copy(alpha = 0.62f),
+                                                    modifier = Modifier.size(15.dp)
+                                                )
                                                 Text(
-                                                    text = slotItem.provinceCity ?: slotItem.exif.deviceModel,
-                                                    color = Color.White.copy(alpha = 0.88f),
-                                                    fontSize = 13.sp,
+                                                    text = slotItem.provinceCity ?: if (slotItem.category == PhotoCategory.SCREENSHOT) "屏幕截图 · 本地" else "未记录拍摄地点",
+                                                    color = if (slotItem.provinceCity != null) Color.White.copy(alpha = 0.94f) else Color.White.copy(alpha = 0.72f),
+                                                    fontSize = 13.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                    style = TextStyle(shadow = IconTextShadow),
                                                     maxLines = 1,
                                                     overflow = TextOverflow.Ellipsis,
                                                     modifier = Modifier.weight(1f, fill = false)
                                                 )
-                                                Icon(
+                                                ShadowedIcon(
                                                     imageVector = Icons.Rounded.KeyboardArrowUp,
                                                     contentDescription = "查看详情",
-                                                    tint = Color.White.copy(alpha = 0.75f),
+                                                    tint = Color.White.copy(alpha = 0.78f),
                                                     modifier = Modifier.size(16.dp)
                                                 )
                                             }
                                         }
 
+                                        // Borderless Action Bar (Proposal A)
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier.fillMaxWidth()
                                         ) {
-                                            if (canUndo) {
-                                                Box(
-                                                    contentAlignment = Alignment.Center,
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            ) {
+                                                // Back to That Day
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                     modifier = Modifier
-                                                        .size(42.dp)
-                                                        .clip(CircleShape)
-                                                        .background(Color.Black.copy(alpha = 0.52f))
-                                                        .clickable { onUndo() }
+                                                        .defaultMinSize(minHeight = 44.dp)
+                                                        .clip(RoundedCornerShape(12.dp))
+                                                        .clickable { onOpenBackToThatDay(slotItem) }
+                                                        .padding(horizontal = 6.dp, vertical = 8.dp)
                                                 ) {
-                                                    Icon(Icons.Rounded.Replay, "撤销", tint = Color.White, modifier = Modifier.size(18.dp))
+                                                    ShadowedIcon(
+                                                        imageVector = Icons.Rounded.Collections,
+                                                        contentDescription = "回到那天",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(18.dp)
+                                                    )
+                                                    Text(
+                                                        text = if (sameDayCount > 1) "那天 $sameDayCount" else "那天",
+                                                        color = Color.White,
+                                                        fontSize = 13.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        style = TextStyle(fontFeatureSettings = "tnum", shadow = IconTextShadow),
+                                                        maxLines = 1
+                                                    )
+                                                }
+
+                                                if (canUndo) {
+                                                    Box(
+                                                        contentAlignment = Alignment.Center,
+                                                        modifier = Modifier
+                                                            .size(44.dp)
+                                                            .clip(CircleShape)
+                                                            .clickable { onUndo() }
+                                                    ) {
+                                                        ShadowedIcon(
+                                                            imageVector = Icons.Rounded.Replay,
+                                                            contentDescription = "撤销",
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(20.dp)
+                                                        )
+                                                    }
                                                 }
                                             }
 
-                                            // Back to That Day Pill
                                             Row(
                                                 verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                modifier = Modifier
-                                                    .defaultMinSize(minHeight = 42.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.52f))
-                                                    .clickable { onOpenBackToThatDay(slotItem) }
-                                                    .padding(horizontal = 11.dp, vertical = 10.dp)
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                                             ) {
-                                                Icon(Icons.Rounded.Collections, "回到那天", tint = Color.White, modifier = Modifier.size(15.dp))
-                                                Text(
-                                                    text = if (sameDayCount > 1) "那天 $sameDayCount" else "那天",
-                                                    color = Color.White,
-                                                    fontSize = 12.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    style = TextStyle(fontFeatureSettings = "tnum"),
-                                                    maxLines = 1
-                                                )
-                                            }
+                                                // Favorite Button
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(CircleShape)
+                                                        .clickable {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            onToggleFavorite(slotItem)
+                                                        }
+                                                ) {
+                                                    ShadowedIcon(
+                                                        imageVector = if (slotItem.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
+                                                        contentDescription = "收藏",
+                                                        tint = if (slotItem.isFavorite) LingerColors.CoralRed else Color.White,
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                }
 
-                                            // Favorite Button
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.52f))
-                                                    .clickable {
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                        onToggleFavorite(slotItem)
-                                                    }
-                                            ) {
-                                                Icon(
-                                                    imageVector = if (slotItem.isFavorite) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
-                                                    contentDescription = "收藏",
-                                                    tint = if (slotItem.isFavorite) LingerColors.CoralRed else Color.White,
-                                                    modifier = Modifier.size(19.dp)
-                                                )
-                                            }
-
-                                            // Delete Button
-                                            Box(
-                                                contentAlignment = Alignment.Center,
-                                                modifier = Modifier
-                                                    .size(42.dp)
-                                                    .clip(CircleShape)
-                                                    .background(Color.Black.copy(alpha = 0.52f))
-                                                    .clickable { triggerTrashFly(slotItem, stageHeightPx) }
-                                            ) {
-                                                Icon(Icons.Rounded.DeleteOutline, "删除", tint = Color.White, modifier = Modifier.size(19.dp))
+                                                // Delete Button
+                                                Box(
+                                                    contentAlignment = Alignment.Center,
+                                                    modifier = Modifier
+                                                        .size(44.dp)
+                                                        .clip(CircleShape)
+                                                        .clickable { triggerTrashFly(slotItem, stageHeightPx) }
+                                                ) {
+                                                    ShadowedIcon(
+                                                        imageVector = Icons.Rounded.DeleteOutline,
+                                                        contentDescription = "删除",
+                                                        tint = Color.White,
+                                                        modifier = Modifier.size(22.dp)
+                                                    )
+                                                }
                                             }
                                         }
                                     }
@@ -1049,19 +1169,23 @@ fun PhotoBlindBoxScreen(
             }
         }
 
-        // Subtle Gesture Hint cleanly centered between card bottom and floating dock
-        if (!immersive && activeItem != null) {
+        // First-Run Gesture Hint (fades out after ~3.5s and stays hidden)
+        AnimatedVisibility(
+            visible = showGestureHintOnce && !immersive && activeItem != null,
+            enter = fadeIn(tween(240)),
+            exit = fadeOut(tween(450)),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 20.dp)
+                .padding(bottom = 82.dp)
+        ) {
             Text(
                 text = "上滑删除 · 左右切换 · 双击心动 · 双指捏合回到那天",
-                color = Color.White.copy(alpha = 0.56f),
+                color = Color.White.copy(alpha = 0.62f),
                 fontSize = 12.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center,
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .padding(horizontal = 20.dp)
-                    .padding(bottom = 86.dp)
+                textAlign = TextAlign.Center
             )
         }
     }

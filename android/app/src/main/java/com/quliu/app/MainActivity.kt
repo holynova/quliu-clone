@@ -87,6 +87,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.quliu.app.data.model.MainTab
 import com.quliu.app.data.model.MediaItem
 import com.quliu.app.data.model.MediaKind
+import com.quliu.app.data.model.PhotoCategory
 import com.quliu.app.ui.ConfirmDialogState
 import com.quliu.app.ui.QuliuViewModel
 import com.quliu.app.ui.UndoAction
@@ -293,6 +294,8 @@ private fun QuliuRoot(viewModel: QuliuViewModel) {
                         canUndo = state.undoStack.any { it is UndoAction.PhotoMarked },
                         sameDayCount = viewModel.getSameDayItems(activePhoto).size,
                         immersive = state.immersive,
+                        showGestureHintOnce = state.showGestureHintOnce,
+                        onDismissGestureHint = { viewModel.dismissGestureHintForever() },
                         onItemVisible = { viewModel.onItemViewed(it) },
                         onToggleImmersive = { viewModel.toggleImmersive() },
                         onChangeCategory = { viewModel.changeCategory(it) },
@@ -322,20 +325,34 @@ private fun QuliuRoot(viewModel: QuliuViewModel) {
                         onShare = { shareMedia(it) }
                     )
 
-                    MainTab.STATS -> StatsScreen(
-                        stats = state.stats,
-                        totalLibraryCount = state.allItems.size,
-                        useDemoMode = state.useDemoMode,
-                        onSwitchLibrary = {
-                            if (state.useDemoMode) {
-                                if (hasPhotoPermission()) viewModel.switchToDevicePhotos()
-                                else permLauncher.launch(requiredPermissions)
-                            } else {
-                                viewModel.enableDemoMode()
-                            }
-                        },
-                        onOpenSettings = { viewModel.setSettingsSheetOpen(true) }
-                    )
+                    MainTab.STATS -> {
+                        val libPhotos = remember(state.allItems) {
+                            state.allItems.count { it.kind == MediaKind.PHOTO && it.category != PhotoCategory.SCREENSHOT }
+                        }
+                        val libScreenshots = remember(state.allItems) {
+                            state.allItems.count { it.kind == MediaKind.PHOTO && it.category == PhotoCategory.SCREENSHOT }
+                        }
+                        val libVideos = remember(state.allItems) {
+                            state.allItems.count { it.kind == MediaKind.VIDEO }
+                        }
+                        StatsScreen(
+                            stats = state.stats,
+                            totalLibraryCount = state.allItems.size,
+                            useDemoMode = state.useDemoMode,
+                            libraryPhotoCount = libPhotos,
+                            libraryScreenshotCount = libScreenshots,
+                            libraryVideoCount = libVideos,
+                            onSwitchLibrary = {
+                                if (state.useDemoMode) {
+                                    if (hasPhotoPermission()) viewModel.switchToDevicePhotos()
+                                    else permLauncher.launch(requiredPermissions)
+                                } else {
+                                    viewModel.enableDemoMode()
+                                }
+                            },
+                            onOpenSettings = { viewModel.setSettingsSheetOpen(true) }
+                        )
+                    }
                 }
 
                 // Floating 3-Tab Dark-Glass Dock (exact quliu_03.jpg)
